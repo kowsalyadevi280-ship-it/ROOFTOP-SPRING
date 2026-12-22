@@ -34,11 +34,52 @@ const game = {
 };
 
 const GRAVITY = 1500;
-const GROUND_Y = 500;
+const WORLD_WIDTH = 3200;
+
+const camera = {
+  x: 0,
+};
+
+// Distant parallax city buildings
+const bgBuildings = [
+  { x: 40, w: 90, h: 240, color: "#0f172a" },
+  { x: 150, w: 120, h: 310, color: "#131c31" },
+  { x: 300, w: 80, h: 200, color: "#0f172a" },
+  { x: 410, w: 140, h: 340, color: "#131c31" },
+  { x: 580, w: 100, h: 260, color: "#0f172a" },
+  { x: 710, w: 130, h: 290, color: "#131c31" },
+  { x: 870, w: 110, h: 230, color: "#0f172a" },
+  { x: 1010, w: 150, h: 350, color: "#131c31" },
+  { x: 1190, w: 95, h: 270, color: "#0f172a" },
+  { x: 1320, w: 135, h: 300, color: "#131c31" },
+];
+
+// Foreground buildings (their tops act as connected rooftops)
+const buildings = [
+  { x: 0, y: 480, w: 340, color: "#1e293b", ledge: "#475569" },
+  { x: 380, y: 430, w: 280, color: "#263349", ledge: "#64748b" },
+  { x: 710, y: 490, w: 320, color: "#1e293b", ledge: "#475569" },
+  { x: 1090, y: 400, w: 260, color: "#263349", ledge: "#64748b" },
+  { x: 1410, y: 460, w: 360, color: "#1e293b", ledge: "#475569" },
+  { x: 1830, y: 390, w: 300, color: "#263349", ledge: "#64748b" },
+  { x: 2200, y: 470, w: 340, color: "#1e293b", ledge: "#475569" },
+  { x: 2600, y: 420, w: 600, color: "#263349", ledge: "#64748b" },
+];
+
+// Elevated platforms & connecting walkways between rooftops
+const platforms = [
+  { x: 290, y: 400, w: 110, h: 14 },
+  { x: 620, y: 370, w: 120, h: 14 },
+  { x: 980, y: 420, w: 130, h: 14 },
+  { x: 1320, y: 350, w: 120, h: 14 },
+  { x: 1730, y: 410, w: 120, h: 14 },
+  { x: 2090, y: 340, w: 140, h: 14 },
+  { x: 2490, y: 400, w: 130, h: 14 },
+];
 
 const player = {
   x: 120,
-  y: GROUND_Y - 56,
+  y: 480 - 56,
   width: 36,
   height: 56,
   vx: 0,
@@ -82,8 +123,9 @@ function toggleGameState() {
 
 function resetGame() {
   game.score = 0;
+  camera.x = 0;
   player.x = 120;
-  player.y = GROUND_Y - player.height;
+  player.y = 480 - player.height;
   player.vx = 0;
   player.vy = 0;
   player.onGround = true;
@@ -163,25 +205,47 @@ function update(dt) {
   // Apply gravity
   player.vy += GRAVITY * dt;
 
+  const prevBottom = player.y + player.height;
+
   // Move horizontally and vertically
   player.x += player.vx * dt;
   player.y += player.vy * dt;
 
-  // Clamp player inside canvas bounds horizontally
-  player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+  // Clamp player inside world bounds horizontally
+  player.x = Math.max(0, Math.min(WORLD_WIDTH - player.width, player.x));
 
-  // Ground collision & landing detection
+  // Platform & rooftop collision (top-surface landing)
   const wasOnGround = player.onGround;
-  if (player.y + player.height >= GROUND_Y) {
-    player.y = GROUND_Y - player.height;
-    player.vy = 0;
-    player.onGround = true;
-    if (!wasOnGround) {
-      player.landingTimer = 0.14;
+  player.onGround = false;
+
+  if (player.vy >= 0) {
+    const curBottom = player.y + player.height;
+    const surfaces = [...buildings, ...platforms];
+
+    for (const s of surfaces) {
+      const withinX = player.x + player.width > s.x + 4 && player.x < s.x + s.w - 4;
+      if (withinX && prevBottom <= s.y + 6 && curBottom >= s.y) {
+        player.y = s.y - player.height;
+        player.vy = 0;
+        player.onGround = true;
+        if (!wasOnGround) {
+          player.landingTimer = 0.14;
+        }
+        break;
+      }
     }
-  } else {
-    player.onGround = false;
   }
+
+  // Fall off screen -> Game Over
+  if (player.y > canvas.height + 80) {
+    game.state = GAME_STATES.GAME_OVER;
+    updateHud();
+    return;
+  }
+
+  // Smooth camera follow
+  const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - canvas.width, player.x - canvas.width * 0.3));
+  camera.x += (targetCamX - camera.x) * Math.min(1, dt * 8);
 
   // Update animation state
   if (player.landingTimer > 0) {
@@ -317,16 +381,84 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawCityBackground() {
+  // Night sky gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  skyGrad.addColorStop(0, "#090d16");
+  skyGrad.addColorStop(1, "#1e293b");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Moon
+  ctx.fillStyle = "#e2e8f0";
+  ctx.beginPath();
+  ctx.arc(680 - camera.x * 0.03, 90, 28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Parallax distant skyline
+  const parallaxX = camera.x * 0.25;
+  for (const b of bgBuildings) {
+    const drawX = b.x - (parallaxX % 1450);
+    for (const offset of [0, 1450]) {
+      const bx = drawX + offset;
+      if (bx + b.w < 0 || bx > canvas.width) continue;
+      const by = canvas.height - b.h;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(bx, by, b.w, b.h);
+
+      // Subtle lit windows
+      ctx.fillStyle = "rgba(250, 204, 21, 0.18)";
+      for (let wy = by + 18; wy < canvas.height - 20; wy += 24) {
+        for (let wx = bx + 12; wx < bx + b.w - 16; wx += 20) {
+          ctx.fillRect(wx, wy, 8, 10);
+        }
+      }
+    }
+  }
+}
+
+function drawBuildingsAndPlatforms() {
+  // Foreground buildings (connected rooftops)
+  for (const b of buildings) {
+    if (b.x + b.w < camera.x || b.x > camera.x + canvas.width) continue;
+
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, b.w, canvas.height - b.y);
+
+    // Rooftop ledge
+    ctx.fillStyle = b.ledge;
+    ctx.fillRect(b.x - 2, b.y, b.w + 4, 8);
+
+    // Building windows
+    ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+    for (let wy = b.y + 24; wy < canvas.height - 20; wy += 32) {
+      for (let wx = b.x + 18; wx < b.x + b.w - 24; wx += 30) {
+        ctx.fillRect(wx, wy, 14, 16);
+      }
+    }
+  }
+
+  // Elevated platforms & connecting walkways
+  for (const p of platforms) {
+    if (p.x + p.w < camera.x || p.x > camera.x + canvas.width) continue;
+
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(p.x, p.y, p.w, 4);
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Draw rooftop ground
-  ctx.fillStyle = "#334155";
-  ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
-  ctx.fillStyle = "#475569";
-  ctx.fillRect(0, GROUND_Y, canvas.width, 6);
+  drawCityBackground();
 
+  ctx.save();
+  ctx.translate(-camera.x, 0);
+  drawBuildingsAndPlatforms();
   drawPlayer();
+  ctx.restore();
 
   if (game.state === GAME_STATES.PAUSED) {
     renderOverlay("PAUSED", "Press Space to Resume");
