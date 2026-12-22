@@ -142,6 +142,49 @@ body {
   gap: 10px;
 }
 
+.touch-controls {
+  width: 100%;
+  max-width: 800px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-move-group {
+  display: flex;
+  gap: 12px;
+}
+
+.touch-btn {
+  width: 64px;
+  height: 56px;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #f8fafc;
+  background-color: #1e293b;
+  border: 2px solid #475569;
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: none;
+  transition: background-color 0.1s ease, transform 0.08s ease;
+}
+
+.touch-btn:active,
+.touch-btn.pressed {
+  background-color: #0284c7;
+  border-color: #38bdf8;
+  transform: scale(0.95);
+}
+
+.jump-btn {
+  width: 84px;
+  background-color: #0f172a;
+  border-color: #38bdf8;
+}
+
 .controls {
   display: flex;
   gap: 20px;
