@@ -2,6 +2,10 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
 const scoreEl = document.getElementById("score");
+const timerEl = document.getElementById("timerDisplay");
+const distanceEl = document.getElementById("distanceDisplay");
+const coinsEl = document.getElementById("coinsDisplay");
+const livesEl = document.getElementById("livesDisplay");
 const levelEl = document.getElementById("levelDisplay");
 const stateEl = document.getElementById("gameState");
 
@@ -28,6 +32,10 @@ const GAME_STATES = {
 const game = {
   state: GAME_STATES.MENU,
   score: 0,
+  timer: 60,
+  distance: 0,
+  coins: 0,
+  lives: 3,
   level: 1,
   soundEnabled: true,
   lastTime: 0,
@@ -90,6 +98,33 @@ const obstacles = [
   { x: 2780, y: 420 - 30, w: 34, h: 30, type: "ac" },
 ];
 
+// Ladders connecting different rooftop levels and platforms
+const ladders = [
+  { x: 300, y: 400, w: 28, h: 80 },
+  { x: 632, y: 370, w: 28, h: 60 },
+  { x: 1000, y: 420, w: 28, h: 70 },
+  { x: 1335, y: 350, w: 28, h: 50 },
+  { x: 1745, y: 410, w: 28, h: 50 },
+  { x: 2110, y: 340, w: 28, h: 50 },
+  { x: 2510, y: 400, w: 28, h: 70 },
+];
+
+// Collectible coins
+const coins = [
+  { x: 220, y: 440, collected: false },
+  { x: 345, y: 360, collected: false },
+  { x: 540, y: 390, collected: false },
+  { x: 680, y: 330, collected: false },
+  { x: 900, y: 450, collected: false },
+  { x: 1160, y: 360, collected: false },
+  { x: 1380, y: 310, collected: false },
+  { x: 1640, y: 420, collected: false },
+  { x: 1920, y: 350, collected: false },
+  { x: 2160, y: 300, collected: false },
+  { x: 2420, y: 430, collected: false },
+  { x: 2700, y: 380, collected: false },
+];
+
 const player = {
   x: 120,
   y: 480 - 56,
@@ -104,6 +139,7 @@ const player = {
   airDecel: 600,
   jumpForce: -580,
   onGround: true,
+  isClimbing: false,
   coyoteTimer: 0,
   jumpBufferTimer: 0,
   facing: 1,
@@ -171,6 +207,16 @@ function toggleGameState() {
 
 function resetGame() {
   game.score = 0;
+  game.timer = 60;
+  game.distance = 0;
+  game.coins = 0;
+  game.lives = 3;
+  coins.forEach((c) => (c.collected = false));
+  respawnPlayer();
+  updateHud();
+}
+
+function respawnPlayer() {
   camera.x = 0;
   dustParticles.length = 0;
   player.x = 120;
@@ -178,12 +224,23 @@ function resetGame() {
   player.vx = 0;
   player.vy = 0;
   player.onGround = true;
+  player.isClimbing = false;
   player.coyoteTimer = 0;
   player.jumpBufferTimer = 0;
   player.facing = 1;
   player.state = "idle";
   player.animTimer = 0;
   player.landingTimer = 0;
+}
+
+function loseLife() {
+  game.lives -= 1;
+  if (game.lives <= 0) {
+    game.lives = 0;
+    game.state = GAME_STATES.GAME_OVER;
+  } else {
+    respawnPlayer();
+  }
   updateHud();
 }
 
@@ -229,6 +286,10 @@ soundBtn.addEventListener("click", () => {
 
 function updateHud() {
   scoreEl.textContent = game.score;
+  timerEl.textContent = `${Math.ceil(game.timer)}s`;
+  distanceEl.textContent = `${game.distance}m`;
+  coinsEl.textContent = game.coins;
+  livesEl.textContent = game.lives;
   levelEl.textContent = game.level;
   stateEl.textContent = game.state;
   titleScreen.classList.toggle("hidden", game.state !== GAME_STATES.MENU);
@@ -251,6 +312,14 @@ function spawnLandingDust(x, y) {
 function update(dt) {
   if (game.state !== GAME_STATES.PLAYING) return;
 
+  // Countdown timer
+  game.timer = Math.max(0, game.timer - dt);
+  if (game.timer <= 0) {
+    game.state = GAME_STATES.GAME_OVER;
+    updateHud();
+    return;
+  }
+
   let moveDir = 0;
   if (keys.has("ArrowLeft") || keys.has("KeyA") || touchInput.left) moveDir -= 1;
   if (keys.has("ArrowRight") || keys.has("KeyD") || touchInput.right) moveDir += 1;
@@ -270,36 +339,66 @@ function update(dt) {
     player.vx = Math.abs(player.vx) <= step ? 0 : player.vx - Math.sign(player.vx) * step;
   }
 
-  // Coyote time & jump buffer
-  const jumpHeld = keys.has("ArrowUp") || keys.has("KeyW") || touchInput.jump;
-  if (player.onGround) {
-    player.coyoteTimer = 0.1;
-  } else {
-    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
-  }
+  // Check ladder overlap
+  const playerCenterX = player.x + player.width / 2;
+  const playerBottom = player.y + player.height;
+  const activeLadder = ladders.find(
+    (l) =>
+      playerCenterX >= l.x &&
+      playerCenterX <= l.x + l.w &&
+      playerBottom >= l.y &&
+      player.y <= l.y + l.h
+  );
 
-  if (jumpHeld) {
-    player.jumpBufferTimer = 0.12;
-  } else {
-    player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
-  }
+  const upPressed = keys.has("ArrowUp") || keys.has("KeyW") || touchInput.jump;
+  const downPressed = keys.has("ArrowDown") || keys.has("KeyS");
 
-  if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
-    player.vy = player.jumpForce;
+  if (activeLadder && (upPressed || downPressed)) {
+    player.isClimbing = true;
     player.onGround = false;
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
-    player.landingTimer = 0;
+  } else if (!activeLadder) {
+    player.isClimbing = false;
   }
 
-  // Variable jump height (cut upward velocity if jump released early)
-  if (!jumpHeld && player.vy < -180) {
-    player.vy += GRAVITY * 1.8 * dt;
-  }
+  if (player.isClimbing && activeLadder) {
+    const climbSpeed = 200;
+    player.vy = 0;
+    if (upPressed) player.vy = -climbSpeed;
+    if (downPressed) player.vy = climbSpeed;
+    player.vx *= 0.6;
+  } else {
+    // Coyote time & jump buffer
+    if (player.onGround) {
+      player.coyoteTimer = 0.1;
+    } else {
+      player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+    }
 
-  // Apply gravity (stronger when falling)
-  const gravMultiplier = player.vy > 0 ? FALL_GRAVITY_MULTIPLIER : 1;
-  player.vy = Math.min(MAX_FALL_SPEED, player.vy + GRAVITY * gravMultiplier * dt);
+    if (upPressed) {
+      player.jumpBufferTimer = 0.12;
+    } else {
+      player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+    }
+
+    if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
+      player.vy = player.jumpForce;
+      player.onGround = false;
+      player.coyoteTimer = 0;
+      player.jumpBufferTimer = 0;
+      player.landingTimer = 0;
+    }
+
+    // Variable jump height (cut upward velocity if jump released early)
+    if (!upPressed && player.vy < -180) {
+      player.vy += GRAVITY * 1.8 * dt;
+    }
+
+    // Apply gravity (stronger when falling)
+    const gravMultiplier = player.vy > 0 ? FALL_GRAVITY_MULTIPLIER : 1;
+    player.vy = Math.min(MAX_FALL_SPEED, player.vy + GRAVITY * gravMultiplier * dt);
+  }
 
   const prevBottom = player.y + player.height;
 
@@ -350,23 +449,41 @@ function update(dt) {
     }
   }
 
-  // Obstacle collision (AABB) -> Game Over
+  // Obstacle collision (AABB) -> Lose a life
   for (const obs of obstacles) {
     const hitX = player.x + player.width - 4 > obs.x && player.x + 4 < obs.x + obs.w;
     const hitY = player.y + player.height - 2 > obs.y && player.y + 4 < obs.y + obs.h;
     if (hitX && hitY) {
-      game.state = GAME_STATES.GAME_OVER;
-      updateHud();
+      loseLife();
       return;
     }
   }
 
-  // Fall off bottom boundary -> Game Over
+  // Fall off bottom boundary -> Lose a life
   if (player.y > canvas.height + 80) {
-    game.state = GAME_STATES.GAME_OVER;
-    updateHud();
+    loseLife();
     return;
   }
+
+  // Coin collection
+  for (const c of coins) {
+    if (c.collected) continue;
+    const dx = player.x + player.width / 2 - c.x;
+    const dy = player.y + player.height / 2 - c.y;
+    if (dx * dx + dy * dy < 28 * 28) {
+      c.collected = true;
+      game.coins += 1;
+      game.score += 100;
+    }
+  }
+
+  // Update distance & HUD
+  const currentDist = Math.max(0, Math.floor((player.x - 120) / 10));
+  if (currentDist > game.distance) {
+    game.score += (currentDist - game.distance) * 5;
+    game.distance = currentDist;
+  }
+  updateHud();
 
   // Smooth camera follow
   const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - canvas.width, player.x - canvas.width * 0.3));
@@ -384,7 +501,9 @@ function update(dt) {
   }
 
   // Update animation state
-  if (player.landingTimer > 0) {
+  if (player.isClimbing) {
+    player.state = "climbing";
+  } else if (player.landingTimer > 0) {
     player.landingTimer = Math.max(0, player.landingTimer - dt);
     player.state = "landing";
   } else if (!player.onGround) {
@@ -395,7 +514,7 @@ function update(dt) {
     player.state = "idle";
   }
 
-  player.animTimer += dt * (player.state === "running" ? 14 : 4);
+  player.animTimer += dt * (player.state === "running" || player.state === "climbing" ? 14 : 4);
 }
 
 function renderOverlay(title, subtitle) {
@@ -449,6 +568,12 @@ function drawPlayer() {
     rightLegAngle = -swing;
     leftArmAngle = -swing * 0.8;
     rightArmAngle = swing * 0.8;
+  } else if (player.state === "climbing") {
+    const climbSwing = Math.sin(player.animTimer) * 0.5;
+    leftLegAngle = climbSwing;
+    rightLegAngle = -climbSwing;
+    leftArmAngle = -1.2 + climbSwing * 0.6;
+    rightArmAngle = -1.2 - climbSwing * 0.6;
   } else if (player.state === "jumping") {
     leftLegAngle = -0.45;
     rightLegAngle = 0.35;
@@ -592,6 +717,35 @@ function drawBuildingsAndPlatforms() {
     ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
     ctx.fillStyle = "#fca5a5";
     ctx.fillRect(obs.x + 4, obs.y + 5, obs.w - 8, 4);
+  }
+
+  // Ladders
+  for (const l of ladders) {
+    if (l.x + l.w < camera.x || l.x > camera.x + canvas.width) continue;
+
+    // Side rails
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillRect(l.x, l.y, 4, l.h);
+    ctx.fillRect(l.x + l.w - 4, l.y, 4, l.h);
+
+    // Rungs
+    ctx.fillStyle = "#fbbf24";
+    for (let ry = l.y + 8; ry < l.y + l.h; ry += 12) {
+      ctx.fillRect(l.x + 4, ry, l.w - 8, 3);
+    }
+  }
+
+  // Collectible coins
+  for (const c of coins) {
+    if (c.collected || c.x + 12 < camera.x || c.x - 12 > camera.x + canvas.width) continue;
+
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ca8a04";
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 }
 
