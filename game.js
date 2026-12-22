@@ -77,6 +77,17 @@ const platforms = [
   { x: 2490, y: 400, w: 130, h: 14 },
 ];
 
+// Rooftop obstacles (AC units, vents, barriers)
+const obstacles = [
+  { x: 490, y: 430 - 28, w: 32, h: 28, type: "ac" },
+  { x: 850, y: 490 - 32, w: 26, h: 32, type: "vent" },
+  { x: 1200, y: 400 - 28, w: 34, h: 28, type: "ac" },
+  { x: 1580, y: 460 - 34, w: 28, h: 34, type: "vent" },
+  { x: 1960, y: 390 - 28, w: 32, h: 28, type: "ac" },
+  { x: 2360, y: 470 - 32, w: 28, h: 32, type: "vent" },
+  { x: 2780, y: 420 - 30, w: 34, h: 30, type: "ac" },
+];
+
 const player = {
   x: 120,
   y: 480 - 56,
@@ -95,6 +106,33 @@ const player = {
 };
 
 const keys = new Set();
+const touchInput = {
+  left: false,
+  right: false,
+  jump: false,
+};
+
+function bindTouchButton(btn, key) {
+  const press = (e) => {
+    e.preventDefault();
+    touchInput[key] = true;
+    btn.classList.add("pressed");
+  };
+  const release = (e) => {
+    e.preventDefault();
+    touchInput[key] = false;
+    btn.classList.remove("pressed");
+  };
+
+  btn.addEventListener("pointerdown", press);
+  btn.addEventListener("pointerup", release);
+  btn.addEventListener("pointercancel", release);
+  btn.addEventListener("pointerleave", release);
+}
+
+bindTouchButton(document.getElementById("leftBtn"), "left");
+bindTouchButton(document.getElementById("rightBtn"), "right");
+bindTouchButton(document.getElementById("jumpBtn"), "jump");
 
 window.addEventListener("keydown", (e) => {
   keys.add(e.code);
@@ -187,8 +225,8 @@ function update(dt) {
   if (game.state !== GAME_STATES.PLAYING) return;
 
   let moveDir = 0;
-  if (keys.has("ArrowLeft") || keys.has("KeyA")) moveDir -= 1;
-  if (keys.has("ArrowRight") || keys.has("KeyD")) moveDir += 1;
+  if (keys.has("ArrowLeft") || keys.has("KeyA") || touchInput.left) moveDir -= 1;
+  if (keys.has("ArrowRight") || keys.has("KeyD") || touchInput.right) moveDir += 1;
 
   player.vx = moveDir * player.speed;
   if (moveDir !== 0) {
@@ -196,7 +234,7 @@ function update(dt) {
   }
 
   // Jump
-  if ((keys.has("ArrowUp") || keys.has("KeyW")) && player.onGround) {
+  if ((keys.has("ArrowUp") || keys.has("KeyW") || touchInput.jump) && player.onGround) {
     player.vy = player.jumpForce;
     player.onGround = false;
     player.landingTimer = 0;
@@ -207,12 +245,29 @@ function update(dt) {
 
   const prevBottom = player.y + player.height;
 
-  // Move horizontally and vertically
+  // Move horizontally and resolve building side-wall collisions
   player.x += player.vx * dt;
-  player.y += player.vy * dt;
+  for (const b of buildings) {
+    const overlapsY = player.y + player.height > b.y + 6 && player.y < canvas.height;
+    const overlapsX = player.x + player.width > b.x && player.x < b.x + b.w;
+    if (overlapsX && overlapsY) {
+      if (player.vx > 0) {
+        player.x = b.x - player.width;
+      } else if (player.vx < 0) {
+        player.x = b.x + b.w;
+      }
+    }
+  }
 
-  // Clamp player inside world bounds horizontally
+  // Clamp player inside world horizontal & top boundaries
   player.x = Math.max(0, Math.min(WORLD_WIDTH - player.width, player.x));
+
+  // Move vertically
+  player.y += player.vy * dt;
+  if (player.y < 0) {
+    player.y = 0;
+    player.vy = 0;
+  }
 
   // Platform & rooftop collision (top-surface landing)
   const wasOnGround = player.onGround;
@@ -236,7 +291,18 @@ function update(dt) {
     }
   }
 
-  // Fall off screen -> Game Over
+  // Obstacle collision (AABB) -> Game Over
+  for (const obs of obstacles) {
+    const hitX = player.x + player.width - 4 > obs.x && player.x + 4 < obs.x + obs.w;
+    const hitY = player.y + player.height - 2 > obs.y && player.y + 4 < obs.y + obs.h;
+    if (hitX && hitY) {
+      game.state = GAME_STATES.GAME_OVER;
+      updateHud();
+      return;
+    }
+  }
+
+  // Fall off bottom boundary -> Game Over
   if (player.y > canvas.height + 80) {
     game.state = GAME_STATES.GAME_OVER;
     updateHud();
@@ -446,6 +512,16 @@ function drawBuildingsAndPlatforms() {
     ctx.fillRect(p.x, p.y, p.w, p.h);
     ctx.fillStyle = "#94a3b8";
     ctx.fillRect(p.x, p.y, p.w, 4);
+  }
+
+  // Rooftop obstacles
+  for (const obs of obstacles) {
+    if (obs.x + obs.w < camera.x || obs.x > camera.x + canvas.width) continue;
+
+    ctx.fillStyle = obs.type === "ac" ? "#dc2626" : "#ea580c";
+    ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+    ctx.fillStyle = "#fca5a5";
+    ctx.fillRect(obs.x + 4, obs.y + 5, obs.w - 8, 4);
   }
 }
 
