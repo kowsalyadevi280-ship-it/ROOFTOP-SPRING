@@ -34,6 +34,8 @@ const game = {
 };
 
 const GRAVITY = 1500;
+const FALL_GRAVITY_MULTIPLIER = 1.35;
+const MAX_FALL_SPEED = 900;
 const WORLD_WIDTH = 3200;
 
 const camera = {
@@ -95,15 +97,23 @@ const player = {
   height: 56,
   vx: 0,
   vy: 0,
-  speed: 300,
+  speed: 310,
+  groundAccel: 2200,
+  groundDecel: 2600,
+  airAccel: 1400,
+  airDecel: 600,
   jumpForce: -580,
   onGround: true,
+  coyoteTimer: 0,
+  jumpBufferTimer: 0,
   facing: 1,
   state: "idle", // "idle" | "running" | "jumping" | "landing"
   animTimer: 0,
   landingTimer: 0,
   color: "#38bdf8",
 };
+
+const dustParticles = [];
 
 const keys = new Set();
 const touchInput = {
@@ -162,11 +172,14 @@ function toggleGameState() {
 function resetGame() {
   game.score = 0;
   camera.x = 0;
+  dustParticles.length = 0;
   player.x = 120;
   player.y = 480 - player.height;
   player.vx = 0;
   player.vy = 0;
   player.onGround = true;
+  player.coyoteTimer = 0;
+  player.jumpBufferTimer = 0;
   player.facing = 1;
   player.state = "idle";
   player.animTimer = 0;
@@ -221,6 +234,20 @@ function updateHud() {
   titleScreen.classList.toggle("hidden", game.state !== GAME_STATES.MENU);
 }
 
+function spawnLandingDust(x, y) {
+  for (let i = 0; i < 6; i++) {
+    dustParticles.push({
+      x: x + (Math.random() - 0.5) * 16,
+      y: y - 2,
+      vx: (Math.random() - 0.5) * 120,
+      vy: -20 - Math.random() * 50,
+      life: 0.25 + Math.random() * 0.15,
+      maxLife: 0.4,
+      size: 3 + Math.random() * 3,
+    });
+  }
+}
+
 function update(dt) {
   if (game.state !== GAME_STATES.PLAYING) return;
 
@@ -228,20 +255,51 @@ function update(dt) {
   if (keys.has("ArrowLeft") || keys.has("KeyA") || touchInput.left) moveDir -= 1;
   if (keys.has("ArrowRight") || keys.has("KeyD") || touchInput.right) moveDir += 1;
 
-  player.vx = moveDir * player.speed;
+  // Smooth horizontal acceleration & deceleration
+  const accel = player.onGround ? player.groundAccel : player.airAccel;
+  const decel = player.onGround ? player.groundDecel : player.airDecel;
+
   if (moveDir !== 0) {
     player.facing = moveDir;
+    const targetVx = moveDir * player.speed;
+    const diff = targetVx - player.vx;
+    const step = accel * dt;
+    player.vx += Math.abs(diff) <= step ? diff : Math.sign(diff) * step;
+  } else {
+    const step = decel * dt;
+    player.vx = Math.abs(player.vx) <= step ? 0 : player.vx - Math.sign(player.vx) * step;
   }
 
-  // Jump
-  if ((keys.has("ArrowUp") || keys.has("KeyW") || touchInput.jump) && player.onGround) {
+  // Coyote time & jump buffer
+  const jumpHeld = keys.has("ArrowUp") || keys.has("KeyW") || touchInput.jump;
+  if (player.onGround) {
+    player.coyoteTimer = 0.1;
+  } else {
+    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+  }
+
+  if (jumpHeld) {
+    player.jumpBufferTimer = 0.12;
+  } else {
+    player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+  }
+
+  if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
     player.vy = player.jumpForce;
     player.onGround = false;
+    player.coyoteTimer = 0;
+    player.jumpBufferTimer = 0;
     player.landingTimer = 0;
   }
 
-  // Apply gravity
-  player.vy += GRAVITY * dt;
+  // Variable jump height (cut upward velocity if jump released early)
+  if (!jumpHeld && player.vy < -180) {
+    player.vy += GRAVITY * 1.8 * dt;
+  }
+
+  // Apply gravity (stronger when falling)
+  const gravMultiplier = player.vy > 0 ? FALL_GRAVITY_MULTIPLIER : 1;
+  player.vy = Math.min(MAX_FALL_SPEED, player.vy + GRAVITY * gravMultiplier * dt);
 
   const prevBottom = player.y + player.height;
 
@@ -285,6 +343,7 @@ function update(dt) {
         player.onGround = true;
         if (!wasOnGround) {
           player.landingTimer = 0.14;
+          spawnLandingDust(player.x + player.width / 2, player.y + player.height);
         }
         break;
       }
@@ -313,13 +372,24 @@ function update(dt) {
   const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - canvas.width, player.x - canvas.width * 0.3));
   camera.x += (targetCamX - camera.x) * Math.min(1, dt * 8);
 
+  // Update landing dust particles
+  for (let i = dustParticles.length - 1; i >= 0; i--) {
+    const p = dustParticles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      dustParticles.splice(i, 1);
+    }
+  }
+
   // Update animation state
   if (player.landingTimer > 0) {
     player.landingTimer = Math.max(0, player.landingTimer - dt);
     player.state = "landing";
   } else if (!player.onGround) {
     player.state = "jumping";
-  } else if (Math.abs(player.vx) > 0) {
+  } else if (Math.abs(player.vx) > 20) {
     player.state = "running";
   } else {
     player.state = "idle";
@@ -533,6 +603,10 @@ function render() {
   ctx.save();
   ctx.translate(-camera.x, 0);
   drawBuildingsAndPlatforms();
+  for (const p of dustParticles) {
+    ctx.fillStyle = `rgba(203, 213, 225, ${Math.max(0, p.life / p.maxLife)})`;
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+  }
   drawPlayer();
   ctx.restore();
 
