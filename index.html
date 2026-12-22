@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rooftop Sprint</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-container">
+    <header class="hud">
+      <div class="hud-item">Score: <span id="score">0</span></div>
+      <div class="hud-item">Time: <span id="timerDisplay">60s</span></div>
+      <div class="hud-item">Distance: <span id="distanceDisplay">0m</span></div>
+      <div class="hud-item">Coins: <span id="coinsDisplay">0</span></div>
+      <div class="hud-item">Lives: <span id="livesDisplay">3</span></div>
+      <div class="hud-item">Level: <span id="levelDisplay">1</span></div>
+      <div class="hud-item">State: <span id="gameState">MENU</span></div>
+    </header>
+
+    <div class="game-stage">
+      <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+      <div id="titleScreen" class="overlay-screen">
+        <h1 class="game-title">Rooftop Sprint</h1>
+        <div class="menu-buttons">
+          <button id="playBtn" class="menu-btn primary">Play</button>
+          <button id="instructionsBtn" class="menu-btn">Instructions</button>
+          <button id="levelSelectBtn" class="menu-btn">Level Selection</button>
+          <button id="soundBtn" class="menu-btn">Sound: ON</button>
+        </div>
+
+        <div id="instructionsPanel" class="sub-panel hidden">
+          <h2>Instructions</h2>
+          <p>Use <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to sprint across the rooftops.</p>
+          <p>Press <kbd>Space</kbd> to pause or resume at any time.</p>
+          <button id="closeInstructionsBtn" class="menu-btn small">Back</button>
+        </div>
+
+        <div id="levelSelectPanel" class="sub-panel hidden">
+          <h2>Select Level</h2>
+          <div class="level-grid">
+            <button class="menu-btn level-option selected" data-level="1">Level 1</button>
+            <button class="menu-btn level-option" data-level="2">Level 2</button>
+            <button class="menu-btn level-option" data-level="3">Level 3</button>
+          </div>
+          <button id="closeLevelSelectBtn" class="menu-btn small">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="touch-controls" aria-label="Touch Controls">
+      <div class="touch-move-group">
+        <button id="leftBtn" class="touch-btn" type="button" aria-label="Move Left">◀</button>
+        <button id="rightBtn" class="touch-btn" type="button" aria-label="Move Right">▶</button>
+      </div>
+      <button id="jumpBtn" class="touch-btn jump-btn" type="button" aria-label="Jump">▲</button>
+    </div>
+
+    <footer class="controls">
+      <span>Move: <kbd>WASD</kbd> / <kbd>Arrows</kbd></span>
+      <span>Start / Pause: <kbd>Space</kbd></span>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
