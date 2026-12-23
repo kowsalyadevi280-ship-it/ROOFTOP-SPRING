@@ -162,12 +162,14 @@ function loadLevel(level) {
       { x: 1580, y: 415, label: "BRIDGE ▲" },
     ];
     switches = [
-      { id: "s1", x: 240, y: 480 - 22, w: 24, h: 22, active: false },
-      { id: "s2", x: 1460, y: 390 - 22, w: 24, h: 22, active: false },
+      { id: "s1", x: 240, y: 480 - 22, w: 24, h: 22, active: false, wasTouching: false },
+      { id: "s2", x: 1460, y: 390 - 22, w: 24, h: 22, active: false, wasTouching: false },
     ];
     gatedPlatforms = [
-      { switchId: "s1", x: 740, y: 445, w: 100, h: 14 },
-      { switchId: "s2", x: 1560, y: 415, w: 130, h: 14 },
+      { switchId: "s1", x: 740, y: 445, w: 100, h: 14, invert: false },
+      { switchId: "s1", x: 340, y: 380, w: 90, h: 14, invert: true },
+      { switchId: "s2", x: 1560, y: 415, w: 130, h: 14, invert: false },
+      { switchId: "s2", x: 1160, y: 360, w: 90, h: 14, invert: true },
     ];
   }
 
@@ -514,9 +516,11 @@ function update(dt) {
 
   if (player.vy >= 0) {
     const curBottom = player.y + player.height;
-    const activeGated = gatedPlatforms.filter((gp) =>
-      switches.some((sw) => sw.id === gp.switchId && sw.active)
-    );
+    const activeGated = gatedPlatforms.filter((gp) => {
+      const sw = switches.find((s) => s.id === gp.switchId);
+      const isSwitchedOn = sw ? sw.active : false;
+      return gp.invert ? !isSwitchedOn : isSwitchedOn;
+    });
     const surfaces = [...buildings, ...platforms, ...activeGated];
 
     for (const s of surfaces) {
@@ -550,15 +554,16 @@ function update(dt) {
     return;
   }
 
-  // Environmental switches activation
+  // Environmental switches (toggle on touch to activate/deactivate linked pathways)
   for (const sw of switches) {
-    if (sw.active) continue;
     const hitX = player.x + player.width > sw.x && player.x < sw.x + sw.w;
     const hitY = player.y + player.height > sw.y && player.y < sw.y + sw.h;
-    if (hitX && hitY) {
-      sw.active = true;
+    const touching = hitX && hitY;
+    if (touching && !sw.wasTouching) {
+      sw.active = !sw.active;
       game.score += 150;
     }
+    sw.wasTouching = touching;
   }
 
   // Coin collection
@@ -813,14 +818,16 @@ function drawBuildingsAndPlatforms() {
     ctx.fillRect(p.x, p.y, p.w, 4);
   }
 
-  // Gated platforms (bridges controlled by switches)
+  // Gated platforms (bridges/pathways activated or deactivated by switches)
   for (const gp of gatedPlatforms) {
     if (gp.x + gp.w < camera.x || gp.x > camera.x + canvas.width) continue;
-    const isActive = switches.some((sw) => sw.id === gp.switchId && sw.active);
+    const sw = switches.find((s) => s.id === gp.switchId);
+    const isSwitchedOn = sw ? sw.active : false;
+    const isActive = gp.invert ? !isSwitchedOn : isSwitchedOn;
     if (isActive) {
-      ctx.fillStyle = "#10b981";
+      ctx.fillStyle = gp.invert ? "#f59e0b" : "#10b981";
       ctx.fillRect(gp.x, gp.y, gp.w, gp.h);
-      ctx.fillStyle = "#6ee7b7";
+      ctx.fillStyle = gp.invert ? "#fde68a" : "#6ee7b7";
       ctx.fillRect(gp.x, gp.y, gp.w, 4);
     } else {
       ctx.strokeStyle = "rgba(248, 113, 113, 0.5)";
