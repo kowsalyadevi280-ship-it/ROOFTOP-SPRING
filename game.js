@@ -6,6 +6,7 @@ const timerEl = document.getElementById("timerDisplay");
 const distanceEl = document.getElementById("distanceDisplay");
 const coinsEl = document.getElementById("coinsDisplay");
 const livesEl = document.getElementById("livesDisplay");
+const energyEl = document.getElementById("energyDisplay");
 const levelEl = document.getElementById("levelDisplay");
 const stateEl = document.getElementById("gameState");
 
@@ -43,6 +44,7 @@ const game = {
   distance: 0,
   coins: 0,
   lives: 3,
+  energy: 100,
   level: 1,
   soundEnabled: true,
   lastTime: 0,
@@ -270,6 +272,7 @@ function resetGame() {
   game.score = 0;
   game.distance = 0;
   game.coins = 0;
+  game.energy = 100;
   loadLevel(game.level);
   respawnPlayer();
   updateHud();
@@ -370,6 +373,7 @@ function updateHud() {
   distanceEl.textContent = `${game.distance}m`;
   coinsEl.textContent = game.coins;
   livesEl.textContent = game.lives;
+  energyEl.textContent = `${Math.round(game.energy)}%`;
   levelEl.textContent = game.level;
   stateEl.textContent = game.state;
   titleScreen.classList.toggle("hidden", game.state !== GAME_STATES.MENU);
@@ -466,12 +470,13 @@ function update(dt) {
       player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
     }
 
-    if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
+    if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0 && game.energy >= 12) {
       player.vy = player.jumpForce;
       player.onGround = false;
       player.coyoteTimer = 0;
       player.jumpBufferTimer = 0;
       player.landingTimer = 0;
+      game.energy = Math.max(0, game.energy - 12);
     }
 
     // Variable jump height (cut upward velocity if jump released early)
@@ -566,7 +571,16 @@ function update(dt) {
     sw.wasTouching = touching;
   }
 
-  // Coin collection
+  // Limited energy resource: drains while running/climbing, regenerates when idle
+  if (player.isClimbing && (upPressed || downPressed)) {
+    game.energy = Math.max(0, game.energy - 15 * dt);
+  } else if (player.onGround && Math.abs(player.vx) > 20) {
+    game.energy = Math.max(0, game.energy - 6 * dt);
+  } else if (player.onGround) {
+    game.energy = Math.min(100, game.energy + 22 * dt);
+  }
+
+  // Coin collection (restores +20 energy)
   for (const c of coins) {
     if (c.collected) continue;
     const dx = player.x + player.width / 2 - c.x;
@@ -575,6 +589,7 @@ function update(dt) {
       c.collected = true;
       game.coins += 1;
       game.score += 100;
+      game.energy = Math.min(100, game.energy + 20);
     }
   }
 
