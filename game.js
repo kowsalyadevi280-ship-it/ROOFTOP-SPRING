@@ -22,11 +22,18 @@ const levelSelectPanel = document.getElementById("levelSelectPanel");
 const closeLevelSelectBtn = document.getElementById("closeLevelSelectBtn");
 const levelOptions = document.querySelectorAll(".level-option");
 
+const levelCompleteScreen = document.getElementById("levelCompleteScreen");
+const levelCompleteStats = document.getElementById("levelCompleteStats");
+const nextLevelBtn = document.getElementById("nextLevelBtn");
+const replayLevelBtn = document.getElementById("replayLevelBtn");
+const backToMenuBtn = document.getElementById("backToMenuBtn");
+
 const GAME_STATES = {
   MENU: "MENU",
   PLAYING: "PLAYING",
   PAUSED: "PAUSED",
   GAME_OVER: "GAME_OVER",
+  VICTORY: "VICTORY",
 };
 
 const game = {
@@ -64,66 +71,116 @@ const bgBuildings = [
   { x: 1320, w: 135, h: 300, color: "#131c31" },
 ];
 
-// Foreground buildings (their tops act as connected rooftops)
-const buildings = [
-  { x: 0, y: 480, w: 340, color: "#1e293b", ledge: "#475569" },
-  { x: 380, y: 430, w: 280, color: "#263349", ledge: "#64748b" },
-  { x: 710, y: 490, w: 320, color: "#1e293b", ledge: "#475569" },
-  { x: 1090, y: 400, w: 260, color: "#263349", ledge: "#64748b" },
-  { x: 1410, y: 460, w: 360, color: "#1e293b", ledge: "#475569" },
-  { x: 1830, y: 390, w: 300, color: "#263349", ledge: "#64748b" },
-  { x: 2200, y: 470, w: 340, color: "#1e293b", ledge: "#475569" },
-  { x: 2600, y: 420, w: 600, color: "#263349", ledge: "#64748b" },
-];
+// Active level data (populated by loadLevel)
+let buildings = [];
+let platforms = [];
+let obstacles = [];
+let ladders = [];
+let coins = [];
+let routeGuides = [];
+let switches = [];
+let gatedPlatforms = [];
 
-// Elevated platforms & connecting walkways between rooftops
-const platforms = [
-  { x: 290, y: 400, w: 110, h: 14 },
-  { x: 620, y: 370, w: 120, h: 14 },
-  { x: 980, y: 420, w: 130, h: 14 },
-  { x: 1320, y: 350, w: 120, h: 14 },
-  { x: 1730, y: 410, w: 120, h: 14 },
-  { x: 2090, y: 340, w: 140, h: 14 },
-  { x: 2490, y: 400, w: 130, h: 14 },
-];
+function loadLevel(level) {
+  if (level === 1) {
+    game.timer = 60;
+    game.lives = 3;
+    buildings = [
+      { x: 0, y: 480, w: 420, color: "#1e293b", ledge: "#475569" },
+      { x: 460, y: 455, w: 380, color: "#263349", ledge: "#64748b" },
+      { x: 885, y: 475, w: 400, color: "#1e293b", ledge: "#475569" },
+      { x: 1330, y: 440, w: 420, color: "#263349", ledge: "#64748b" },
+      { x: 1795, y: 460, w: 420, color: "#1e293b", ledge: "#475569" },
+      { x: 2260, y: 430, w: 420, color: "#263349", ledge: "#64748b" },
+      { x: 2725, y: 450, w: 475, color: "#1e293b", ledge: "#475569" },
+    ];
+    platforms = [
+      { x: 380, y: 420, w: 120, h: 14 },
+      { x: 810, y: 415, w: 120, h: 14 },
+      { x: 1260, y: 400, w: 120, h: 14 },
+      { x: 1720, y: 405, w: 120, h: 14 },
+      { x: 2190, y: 390, w: 120, h: 14 },
+      { x: 2655, y: 395, w: 120, h: 14 },
+    ];
+    obstacles = [
+      { x: 640, y: 455 - 24, w: 28, h: 24, type: "ac" },
+      { x: 1080, y: 475 - 24, w: 26, h: 24, type: "vent" },
+      { x: 1540, y: 440 - 24, w: 28, h: 24, type: "ac" },
+      { x: 2000, y: 460 - 24, w: 26, h: 24, type: "vent" },
+      { x: 2470, y: 430 - 24, w: 28, h: 24, type: "ac" },
+    ];
+    ladders = [
+      { x: 390, y: 420, w: 28, h: 60 },
+      { x: 820, y: 415, w: 28, h: 40 },
+      { x: 1270, y: 400, w: 28, h: 75 },
+      { x: 1730, y: 405, w: 28, h: 35 },
+      { x: 2200, y: 390, w: 28, h: 70 },
+      { x: 2665, y: 395, w: 28, h: 35 },
+    ];
+    routeGuides = [
+      { x: 340, y: 445, label: "JUMP ➜" },
+      { x: 775, y: 425, label: "STEP ➜" },
+      { x: 1220, y: 440, label: "CLIMB ▲" },
+      { x: 1685, y: 410, label: "JUMP ➜" },
+      { x: 2155, y: 425, label: "HOP ➜" },
+      { x: 2620, y: 400, label: "SPRINT ➜" },
+    ];
+    switches = [];
+    gatedPlatforms = [];
+  } else {
+    // Harder stage (Level 2+): narrower rooftops, wider gaps, environmental switches, limited resources
+    game.timer = 45;
+    game.lives = 2;
+    buildings = [
+      { x: 0, y: 480, w: 300, color: "#1e293b", ledge: "#475569" },
+      { x: 460, y: 420, w: 260, color: "#263349", ledge: "#64748b" },
+      { x: 860, y: 480, w: 260, color: "#1e293b", ledge: "#475569" },
+      { x: 1290, y: 390, w: 240, color: "#263349", ledge: "#64748b" },
+      { x: 1720, y: 450, w: 280, color: "#1e293b", ledge: "#475569" },
+      { x: 2180, y: 380, w: 260, color: "#263349", ledge: "#64748b" },
+      { x: 2620, y: 430, w: 580, color: "#1e293b", ledge: "#475569" },
+    ];
+    platforms = [
+      { x: 340, y: 440, w: 90, h: 14 },
+      { x: 1160, y: 410, w: 90, h: 14 },
+      { x: 2040, y: 400, w: 95, h: 14 },
+    ];
+    obstacles = [
+      { x: 540, y: 420 - 30, w: 30, h: 30, type: "ac" },
+      { x: 960, y: 480 - 32, w: 28, h: 32, type: "vent" },
+      { x: 1380, y: 390 - 30, w: 30, h: 30, type: "ac" },
+      { x: 1830, y: 450 - 32, w: 28, h: 32, type: "vent" },
+      { x: 2290, y: 380 - 30, w: 30, h: 30, type: "ac" },
+      { x: 2780, y: 430 - 32, w: 30, h: 32, type: "vent" },
+    ];
+    ladders = [
+      { x: 1180, y: 410, w: 28, h: 70 },
+      { x: 2060, y: 400, w: 28, h: 50 },
+    ];
+    routeGuides = [
+      { x: 230, y: 445, label: "SWITCH ➜" },
+      { x: 1580, y: 415, label: "BRIDGE ▲" },
+    ];
+    switches = [
+      { id: "s1", x: 240, y: 480 - 22, w: 24, h: 22, active: false },
+      { id: "s2", x: 1460, y: 390 - 22, w: 24, h: 22, active: false },
+    ];
+    gatedPlatforms = [
+      { switchId: "s1", x: 740, y: 445, w: 100, h: 14 },
+      { switchId: "s2", x: 1560, y: 415, w: 130, h: 14 },
+    ];
+  }
 
-// Rooftop obstacles (AC units, vents, barriers)
-const obstacles = [
-  { x: 490, y: 430 - 28, w: 32, h: 28, type: "ac" },
-  { x: 850, y: 490 - 32, w: 26, h: 32, type: "vent" },
-  { x: 1200, y: 400 - 28, w: 34, h: 28, type: "ac" },
-  { x: 1580, y: 460 - 34, w: 28, h: 34, type: "vent" },
-  { x: 1960, y: 390 - 28, w: 32, h: 28, type: "ac" },
-  { x: 2360, y: 470 - 32, w: 28, h: 32, type: "vent" },
-  { x: 2780, y: 420 - 30, w: 34, h: 30, type: "ac" },
-];
-
-// Ladders connecting different rooftop levels and platforms
-const ladders = [
-  { x: 300, y: 400, w: 28, h: 80 },
-  { x: 632, y: 370, w: 28, h: 60 },
-  { x: 1000, y: 420, w: 28, h: 70 },
-  { x: 1335, y: 350, w: 28, h: 50 },
-  { x: 1745, y: 410, w: 28, h: 50 },
-  { x: 2110, y: 340, w: 28, h: 50 },
-  { x: 2510, y: 400, w: 28, h: 70 },
-];
-
-// Collectible coins
-const coins = [
-  { x: 220, y: 440, collected: false },
-  { x: 345, y: 360, collected: false },
-  { x: 540, y: 390, collected: false },
-  { x: 680, y: 330, collected: false },
-  { x: 900, y: 450, collected: false },
-  { x: 1160, y: 360, collected: false },
-  { x: 1380, y: 310, collected: false },
-  { x: 1640, y: 420, collected: false },
-  { x: 1920, y: 350, collected: false },
-  { x: 2160, y: 300, collected: false },
-  { x: 2420, y: 430, collected: false },
-  { x: 2700, y: 380, collected: false },
-];
+  coins = [
+    { x: 220, y: 440, collected: false },
+    { x: 540, y: 370, collected: false },
+    { x: 900, y: 430, collected: false },
+    { x: 1380, y: 340, collected: false },
+    { x: 1830, y: 400, collected: false },
+    { x: 2290, y: 330, collected: false },
+    { x: 2700, y: 380, collected: false },
+  ];
+}
 
 const player = {
   x: 120,
@@ -194,7 +251,7 @@ window.addEventListener("keyup", (e) => {
 });
 
 function toggleGameState() {
-  if (game.state === GAME_STATES.MENU || game.state === GAME_STATES.GAME_OVER) {
+  if (game.state === GAME_STATES.MENU || game.state === GAME_STATES.GAME_OVER || game.state === GAME_STATES.VICTORY) {
     resetGame();
     game.state = GAME_STATES.PLAYING;
   } else if (game.state === GAME_STATES.PLAYING) {
@@ -205,13 +262,13 @@ function toggleGameState() {
   updateHud();
 }
 
+const FINISH_X = WORLD_WIDTH - 140;
+
 function resetGame() {
   game.score = 0;
-  game.timer = 60;
   game.distance = 0;
   game.coins = 0;
-  game.lives = 3;
-  coins.forEach((c) => (c.collected = false));
+  loadLevel(game.level);
   respawnPlayer();
   updateHud();
 }
@@ -284,6 +341,27 @@ soundBtn.addEventListener("click", () => {
   soundBtn.textContent = `Sound: ${game.soundEnabled ? "ON" : "OFF"}`;
 });
 
+nextLevelBtn.addEventListener("click", () => {
+  game.level = game.level < 3 ? game.level + 1 : 1;
+  levelOptions.forEach((b) => {
+    b.classList.toggle("selected", Number(b.dataset.level) === game.level);
+  });
+  resetGame();
+  game.state = GAME_STATES.PLAYING;
+  updateHud();
+});
+
+replayLevelBtn.addEventListener("click", () => {
+  resetGame();
+  game.state = GAME_STATES.PLAYING;
+  updateHud();
+});
+
+backToMenuBtn.addEventListener("click", () => {
+  game.state = GAME_STATES.MENU;
+  updateHud();
+});
+
 function updateHud() {
   scoreEl.textContent = game.score;
   timerEl.textContent = `${Math.ceil(game.timer)}s`;
@@ -293,6 +371,10 @@ function updateHud() {
   levelEl.textContent = game.level;
   stateEl.textContent = game.state;
   titleScreen.classList.toggle("hidden", game.state !== GAME_STATES.MENU);
+  levelCompleteScreen.classList.toggle("hidden", game.state !== GAME_STATES.VICTORY);
+  if (game.state === GAME_STATES.VICTORY) {
+    levelCompleteStats.textContent = `Level ${game.level} Cleared — Score: ${game.score} | Coins: ${game.coins}`;
+  }
 }
 
 function spawnLandingDust(x, y) {
@@ -432,7 +514,10 @@ function update(dt) {
 
   if (player.vy >= 0) {
     const curBottom = player.y + player.height;
-    const surfaces = [...buildings, ...platforms];
+    const activeGated = gatedPlatforms.filter((gp) =>
+      switches.some((sw) => sw.id === gp.switchId && sw.active)
+    );
+    const surfaces = [...buildings, ...platforms, ...activeGated];
 
     for (const s of surfaces) {
       const withinX = player.x + player.width > s.x + 4 && player.x < s.x + s.w - 4;
@@ -465,6 +550,17 @@ function update(dt) {
     return;
   }
 
+  // Environmental switches activation
+  for (const sw of switches) {
+    if (sw.active) continue;
+    const hitX = player.x + player.width > sw.x && player.x < sw.x + sw.w;
+    const hitY = player.y + player.height > sw.y && player.y < sw.y + sw.h;
+    if (hitX && hitY) {
+      sw.active = true;
+      game.score += 150;
+    }
+  }
+
   // Coin collection
   for (const c of coins) {
     if (c.collected) continue;
@@ -475,6 +571,14 @@ function update(dt) {
       game.coins += 1;
       game.score += 100;
     }
+  }
+
+  // Finish line reached -> Stage Clear
+  if (player.x >= FINISH_X) {
+    game.score += Math.ceil(game.timer) * 20;
+    game.state = GAME_STATES.VICTORY;
+    updateHud();
+    return;
   }
 
   // Update distance & HUD
@@ -709,6 +813,32 @@ function drawBuildingsAndPlatforms() {
     ctx.fillRect(p.x, p.y, p.w, 4);
   }
 
+  // Gated platforms (bridges controlled by switches)
+  for (const gp of gatedPlatforms) {
+    if (gp.x + gp.w < camera.x || gp.x > camera.x + canvas.width) continue;
+    const isActive = switches.some((sw) => sw.id === gp.switchId && sw.active);
+    if (isActive) {
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(gp.x, gp.y, gp.w, gp.h);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillRect(gp.x, gp.y, gp.w, 4);
+    } else {
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.5)";
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(gp.x, gp.y, gp.w, gp.h);
+      ctx.setLineDash([]);
+    }
+  }
+
+  // Environmental switches
+  for (const sw of switches) {
+    if (sw.x + sw.w < camera.x || sw.x > camera.x + canvas.width) continue;
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(sw.x, sw.y + sw.h - 6, sw.w, 6);
+    ctx.fillStyle = sw.active ? "#22c55e" : "#ef4444";
+    ctx.fillRect(sw.x + 6, sw.y, sw.w - 12, sw.h - 6);
+  }
+
   // Rooftop obstacles
   for (const obs of obstacles) {
     if (obs.x + obs.w < camera.x || obs.x > camera.x + canvas.width) continue;
@@ -733,6 +863,29 @@ function drawBuildingsAndPlatforms() {
     for (let ry = l.y + 8; ry < l.y + l.h; ry += 12) {
       ctx.fillRect(l.x + 4, ry, l.w - 8, 3);
     }
+  }
+
+  // Guided route signs
+  ctx.font = "bold 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  for (const g of routeGuides) {
+    if (g.x + 60 < camera.x || g.x - 60 > camera.x + canvas.width) continue;
+    ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
+    ctx.fillRect(g.x - 36, g.y - 16, 72, 22);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.fillText(g.label, g.x, g.y);
+  }
+
+  // Finish line banner
+  if (FINISH_X + 40 >= camera.x && FINISH_X - 40 <= camera.x + canvas.width) {
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(FINISH_X, 340, 6, 110);
+    ctx.fillStyle = "#22c55e";
+    ctx.fillRect(FINISH_X + 6, 340, 72, 30);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("FINISH", FINISH_X + 42, 360);
   }
 
   // Collectible coins
@@ -781,6 +934,7 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
+loadLevel(game.level);
 updateHud();
 requestAnimationFrame((timestamp) => {
   game.lastTime = timestamp;
