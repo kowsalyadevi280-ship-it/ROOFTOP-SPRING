@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compass Alembic — Alchemical Logic Puzzle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🧭</span>
+        <div>
+          <h1>Compass Alembic</h1>
+          <p class="subtitle">Align the brass conduits to distill the essence</p>
+        </div>
+      </div>
+
+      <div class="hud">
+        <div class="stat-pill">
+          <span class="stat-label">Level</span>
+          <span id="level-display" class="stat-value">1 / 5</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Timer</span>
+          <span id="timer-display" class="stat-value">60s</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Score</span>
+          <span id="score-display" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Temp</span>
+          <span id="temp-display" class="stat-value">320°C</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Purity</span>
+          <span id="purity-display" class="stat-value">0%</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Combo</span>
+          <span id="combo-display" class="stat-value">x1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Lives</span>
+          <span id="lives-display" class="stat-value">❤️❤️❤️</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Moves</span>
+          <span id="moves-display" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Receivers</span>
+          <span id="receivers-display" class="stat-value">0 / 1</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="game-area">
+      <div class="level-banner">
+        <h2 id="level-title">Apprentice's First Drop</h2>
+        <p id="level-hint">Rotate the brass conduits to guide the golden essence from the Alembic to the Crucible.</p>
+      </div>
+
+      <div class="play-stage">
+        <div id="board" class="board" role="grid" aria-label="Compass Alembic Puzzle Grid"></div>
+
+        <aside class="azimuth-panel" aria-label="Interactive Azimuth Compass">
+          <div id="azimuth-dial" class="azimuth-dial" title="Drag with mouse or use Left/Right (Q/E) keys">
+            <span class="cardinal c-n">N</span>
+            <span class="cardinal c-e">E</span>
+            <span class="cardinal c-s">S</span>
+            <span class="cardinal c-w">W</span>
+            <div id="azimuth-needle" class="azimuth-needle">
+              <div class="needle-north"></div>
+              <div class="needle-south"></div>
+              <div class="needle-cap"></div>
+            </div>
+          </div>
+          <div class="azimuth-readout">
+            <span class="stat-label">Azimuth</span>
+            <strong id="azimuth-deg">000° N</strong>
+          </div>
+        </aside>
+      </div>
+
+      <div class="controls">
+        <button id="menu-btn" class="btn btn-secondary" type="button">☰ Menu</button>
+        <button id="prev-level-btn" class="btn btn-secondary" type="button">◀ Prev</button>
+        <button id="reset-btn" class="btn btn-secondary" type="button">↺ Reset</button>
+        <button id="how-to-btn" class="btn btn-secondary" type="button">? Rules</button>
+        <button id="next-level-btn" class="btn btn-primary" type="button">Next ▶</button>
+      </div>
+    </main>
+
+    <footer class="status-bar">
+      <span id="status-message">Click any rotatable brass tile to turn it 90° clockwise.</span>
+    </footer>
+  </div>
+
+  <!-- Main Menu Modal -->
+  <div id="main-menu-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="modal-card menu-card">
+      <div class="modal-badge">🧭</div>
+      <h2 id="menu-title">Compass Alembic</h2>
+      <p>Alchemical Brass Conduit Puzzle</p>
+      <div class="menu-buttons">
+        <button id="menu-play-btn" class="btn btn-primary" type="button">▶ Play Game</button>
+        <button id="menu-levels-btn" class="btn btn-secondary" type="button">🗺️ Level Selection</button>
+        <button id="menu-instructions-btn" class="btn btn-secondary" type="button">📜 Instruction</button>
+        <button id="menu-sound-btn" class="btn btn-secondary" type="button">🔊 Sound: On</button>
+        <button id="menu-restart-btn" class="btn btn-secondary" type="button">↺ Restart Game</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Selection Modal -->
+  <div id="level-select-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="level-select-title">
+    <div class="modal-card">
+      <h2 id="level-select-title">Select Level</h2>
+      <div id="level-grid" class="level-grid"></div>
+      <div class="modal-actions">
+        <button id="close-levels-btn" class="btn btn-secondary" type="button">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Victory Modal -->
+  <div id="victory-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="modal-card">
+      <div class="modal-badge">⚗️</div>
+      <h2 id="victory-title">Distillation Complete!</h2>
+      <p id="victory-summary">You aligned the Compass Alembic in 0 moves.</p>
+      <div class="modal-actions">
+        <button id="replay-level-btn" class="btn btn-secondary" type="button">Replay</button>
+        <button id="modal-next-btn" class="btn btn-primary" type="button">Next Level ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rules-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="modal-card">
+      <h2 id="rules-title">How to Play Compass Alembic</h2>
+      <ul class="rules-list">
+        <li><strong>Alembic (⚗️):</strong> The glowing golden source of alchemical essence.</li>
+        <li><strong>Crucible (🏺):</strong> Target receivers. Every crucible must be energized to win.</li>
+        <li><strong>Brass Conduits:</strong> Click any unlocked tile to rotate it 90° clockwise.</li>
+        <li><strong>Stone Blocks:</strong> Solid obsidian tiles cannot be rotated or passed through.</li>
+        <li><strong>Locked Compass:</strong> Tiles with a brass pin are fixed in orientation.</li>
+      </ul>
+      <div class="modal-actions">
+        <button id="close-rules-btn" class="btn btn-primary" type="button">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
